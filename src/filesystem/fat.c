@@ -7,7 +7,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef PICO_FATFS_USE_RTC
 #include <time.h>
+#endif
 #include <unistd.h>
 #include <pico/mutex.h>
 #include "blockdevice/blockdevice.h"
@@ -180,15 +182,26 @@ DRESULT disk_ioctl(BYTE pdrv, BYTE cmd, void *buff) {
 }
 
 DWORD get_fattime(void) {
+    // On bare-metal Pico without RTC, return a fixed valid FAT timestamp
+    // 2020-01-01 00:00:00 = 0x50210000
+    // Year(40=2020):Month(1):Day(1):Hour(0):Minute(0):Second(0)
+    // To use actual time, define PICO_FATFS_USE_RTC=1 in CMakeLists.txt
+    #ifdef PICO_FATFS_USE_RTC
     time_t rawtime;
     time(&rawtime);
     struct tm *ptm = localtime(&rawtime);
+    if (ptm == NULL || rawtime == 0) {
+        return 0x50210000;  // Fallback to 2020-01-01
+    }
     return (DWORD)(ptm->tm_year - 80) << 25
            | (DWORD)(ptm->tm_mon + 1) << 21
            | (DWORD)(ptm->tm_mday) << 16
            | (DWORD)(ptm->tm_hour) << 11
            | (DWORD)(ptm->tm_min) << 5
            | (DWORD)(ptm->tm_sec / 2);
+    #else
+    return 0x50210000;  // Fixed timestamp: 2020-01-01 00:00:00
+    #endif
 }
 
 
